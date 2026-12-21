@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" hidden data-login-destination="cash"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cash Inventory & Reconciliation</title>
+<script src="page-access.js"></script>
 <link rel="stylesheet" href="styles.css"></head><body class="cash-inventory-page">
 <nav class="site-nav" aria-label="Main navigation"><button class="site-nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="site-nav-links" title="Open navigation menu"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button><div class="site-nav-links" id="site-nav-links" hidden><a href="index.html">Home</a><a href="log-in.html">Log In</a><a href="hours-tracking.html">Hours Tracking</a><a href="cash_inventory_website_updated.html" aria-current="page">Cash</a><a href="Housekeeping-Tracker.html">Housekeeping</a><button class="site-theme-toggle" type="button" data-action-click="toggleDarkMode" data-theme-toggle aria-pressed="false">Dark Mode: Off</button></div></nav>
-<header><div class="header-copy"><div class="eyebrow"></div><h1>Cash Inventory & Reconciliation</h1><p>Record counts, Track cash movements, and Keep an auditable change history.</p></div><button class="btn print-button" type="button" data-action-click="print">Print Screen</button></header>
+<header><div class="header-copy"><div class="eyebrow"></div><h1>Cash Inventory & Reconciliation</h1><p>Record counts, Track cash movements, and Keep an auditable change history.</p></div><button class="btn print-button" type="button" data-action-click="print">Print Screen</button><button class="btn" type="button" data-action-click="handleAdminLogout">Lock</button></header>
 <main>
 <div class="stats cash-stats"><div class="stat"><span>Cash drawer - actual total</span><strong id="drawerStat">$0.00</strong></div><div class="stat"><span>Safe - actual total</span><strong id="safeStat">$0.00</strong></div></div>
 <div class="panel"><h2>Shared Records</h2><p class="sub">Choose the same Google Drive for desktop folder on each computer. Counts and movements sync while this page is open.</p><div class="actions"><button class="btn primary" id="cash-sync-connect" type="button">Connect Google Drive Folder</button><span class="sub" id="cash-sync-status" role="status">Choose a shared Google Drive folder to begin syncing.</span></div></div>

@@ -1,12 +1,13 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" hidden>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Hours Tracking</title>
+<script src="page-access.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="hours-tracking-page">
 <nav class="site-nav" aria-label="Main navigation">
   <button class="site-nav-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="site-nav-links" title="Open navigation menu"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button>
   <div class="site-nav-links" id="site-nav-links" hidden>
@@ -74,7 +75,7 @@
     <div class="admin-box">
     <h3>Editing Access</h3>
     <p>
-      Records are visible to everyone, but only an editor who logs in below can change the Attendance Records table (including notes) or adjust its column widths. 
+      Editing is available while you are logged in. Use Lock to end this session.
     </p>
     <div class="admin-row" id="adminLoggedOut">
       <input type="text" id="adminUser" placeholder="Username" autocomplete="off">

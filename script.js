@@ -263,18 +263,24 @@ function scheduleSharedDataSave() {
     const user = userInput.value.trim();
     const pass = passInput.value;
     if (user === ADMIN_USERNAME && pass === ADMIN_PASSWORD) {
-      isAdmin = true;
       try {
         sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
+        if (sessionStorage.getItem(ADMIN_SESSION_KEY) !== 'true') {
+          throw new Error('The login session could not be saved.');
+        }
       } catch (e) {
-        // Continue with the current page session if storage is unavailable.
+        console.error('Unable to save the login session:', e);
+        showStatus('adminStatus', 'Unable to save your login session. Enable browser session storage and try again.', 'error');
+        return;
       }
+      isAdmin = true;
       updateAdminAccessUi();
       userInput.value = '';
       passInput.value = '';
       showStatus('adminStatus', '', '');
       if (!document.getElementById('recordsTable')) {
-        window.location.href = 'hours-tracking.html';
+        const destination = new URLSearchParams(window.location.search).get('return');
+        window.location.href = destination === 'cash' ? 'cash_inventory_website_updated.html' : 'hours-tracking.html';
         return;
       }
       renderTable();
@@ -288,7 +294,14 @@ function scheduleSharedDataSave() {
     try {
       sessionStorage.removeItem(ADMIN_SESSION_KEY);
     } catch (e) {
-      // The current page still returns to the logged-out state.
+      console.error('Unable to clear the login session:', e);
+      if (document.body.classList.contains('hours-tracking-page') || document.body.classList.contains('cash-inventory-page')) {
+        alert('Unable to end your login session. Close this browser tab.');
+      }
+    }
+    if (document.body.classList.contains('hours-tracking-page') || document.body.classList.contains('cash-inventory-page')) {
+      window.location.replace('log-in.html');
+      return;
     }
     updateAdminAccessUi();
     renderTable();

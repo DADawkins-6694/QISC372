@@ -7,7 +7,7 @@ The trackers share JSON files through a folder synchronized by Google Drive for 
 1. Install Google Drive for desktop and sign in to the same Google account on every computer.
 2. In Google Drive, create a folder such as `My Drive/QI SC372 Shared Data` and make sure it is available in File Explorer on each computer.
 3. Open the hosted tracker in Chrome or Edge. On the first use of each app, choose **Connect Google Drive Folder** and select that same synced folder. Grant read/write access.
-4. For Housekeeping, sign in to the tracker first, then connect the folder. Cash Inventory and Hours Tracking can connect directly.
+4. For Housekeeping, Hours Tracking, and Cash Inventory, sign in to the tracker first, then connect the folder.
 5. Repeat for each app on each computer. The apps create separate files in the chosen folder:
    - `Housekeeping_Tracker_Shared.json`
    - `Cash_Inventory_Shared.json`
@@ -15,9 +15,11 @@ The trackers share JSON files through a folder synchronized by Google Drive for 
 
 The first connection merges the browser's existing records into its shared file. Later connections use the shared file as the source of truth. Keep the tracker page open for updates to sync; it checks the file every few seconds. Google Drive may take additional time to upload/download changes. Avoid editing the same record on two devices simultaneously.
 
+Hours Tracking and Cash Inventory redirect to Log In unless the current browser tab has an active login session. Lock ends that session for both pages. This is a convenience gate, not security: the site and credentials are available to the browser, and data may also be accessible through local storage, shared files, or other pages. Secure protection requires authenticated hosting and restricted access to the data.
+
 ## Publishing
 
-Publish `styles.css`, `script.js`, `clock-in-schedule.js`, `xlsx.full.min.js`, `xlsx.LICENSE`, `index.html`, `hours.html`, `log-in.html`, `Housekeeping-Tracker.html`, `cash_inventory_website_updated.html`, and `hours-tracking.html` to the GitHub Pages repository. The folder picker requires a secure page origin (HTTPS) and a supported browser such as Chrome or Edge.
+Publish `styles.css`, `script.js`, `page-access.js`, `clock-in-schedule.js`, `xlsx.full.min.js`, `xlsx.LICENSE`, `index.html`, `hours.html`, `log-in.html`, `Housekeeping-Tracker.html`, `cash_inventory_website_updated.html`, and `hours-tracking.html` to the GitHub Pages repository. The folder picker requires a secure page origin (HTTPS) and a supported browser such as Chrome or Edge.
 
 ## Clock-in Schedule
 
