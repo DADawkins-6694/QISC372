@@ -17,4 +17,12 @@ The first connection merges the browser's existing records into its shared file.
 
 ## Publishing
 
-Publish `styles.css`, `script.js`, `Housekeeping-Tracker.html`, `cash_inventory_website_updated.html`, and `hours-tracking.html` to the GitHub Pages repository. The folder picker requires a secure page origin (HTTPS) and a supported browser such as Chrome or Edge.
+Publish `styles.css`, `script.js`, `clock-in-schedule.js`, `xlsx.full.min.js`, `xlsx.LICENSE`, `index.html`, `hours.html`, `log-in.html`, `Housekeeping-Tracker.html`, `cash_inventory_website_updated.html`, and `hours-tracking.html` to the GitHub Pages repository. The folder picker requires a secure page origin (HTTPS) and a supported browser such as Chrome or Edge.
+
+## Clock-in Schedule
+
+On each device, use the schedule file picker below Currently Clocked In to select `C:\Program Files (x86)\Common Files\schedule.xlsx`. Browsers cannot open that path automatically or verify that the selected file came from it. Select the file again after reloading the page or changing the workbook. The file is read locally and is not uploaded by the schedule feature.
+
+The first worksheet must have `Name`, `Date`, and `Time` as the first three column headers, in that order. Use one shift per row. Enter dates and times as Excel date/time cells, or use dates in `YYYY-MM-DD` or `M/D/YYYY` format and times such as `9:00 AM` or `09:00`. Times are interpreted in `America/New_York`, independent of the device's time zone. Ambiguous or nonexistent daylight-saving times are rejected; correct the schedule if an error is displayed.
+
+Each name appears from five minutes before its scheduled start through eight hours afterward, inclusive. The list refreshes while the page is open and is rechecked when clocking in. `Other` is always available, including when no file is selected or the file cannot be read. An invalid row makes the schedule unavailable until it is corrected and reselected. The device clock must be accurate. This is a dropdown convenience, not identity verification or a security control: anyone can select `Other` or supply a different workbook.

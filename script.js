@@ -351,6 +351,13 @@ function scheduleSharedDataSave() {
     return monday.getTime();
   }
 
+  function getPreviousBusinessWeekRange() {
+    const currentWeekStart = new Date(getMondayOfWeek(Date.now()));
+    const previousWeekStart = new Date(currentWeekStart);
+    previousWeekStart.setDate(previousWeekStart.getDate() - 7);
+    return { start: previousWeekStart.getTime(), end: currentWeekStart.getTime() - 1 };
+  }
+
   function computeWeeklyHours(records, weekStartMs, weekEndMs) {
     const rows = buildDisplayRows(records).filter(r => r.clockIn && r.clockOut && !r.autoTimeout && r.clockIn >= weekStartMs && r.clockIn <= weekEndMs);
     const totals = new Map();
@@ -485,9 +492,8 @@ function scheduleSharedDataSave() {
   }
 
   function renderPreviousWeekHours(records) {
-    const weekEndMs = getMondayOfWeek(Date.now()) - 1;
-    const weekStartMs = weekEndMs - 7 * 24 * 60 * 60 * 1000 + 1;
-    renderBusinessWeekHours(records, weekStartMs, weekEndMs, 'previousWeekRange', 'previousWeekHours', 'No completed shifts were recorded for the previous business week.');
+    const range = getPreviousBusinessWeekRange();
+    renderBusinessWeekHours(records, range.start, range.end, 'previousWeekRange', 'previousWeekHours', 'No completed shifts were recorded for the previous business week.');
   }
 
   function renderBusinessWeekHours(records, weekStartMs, weekEndMs, rangeId, summaryId, emptyMessage) {
@@ -620,21 +626,33 @@ function scheduleSharedDataSave() {
     return openRows.some(r => r.name.trim().toLowerCase() === target);
   }
 
-  function handleClockIn() {
+  let clockInPending = false;
+  async function handleClockIn() {
     const nameInput = document.getElementById('inName');
     const name = nameInput.value.trim();
     if (!name) {
       showStatus('inStatus', 'Please select your name.', 'error');
       return;
     }
-    if (isNameCurrentlyClockedIn(name)) {
-      showStatus('inStatus', `${name} is already clocked in - clock out first.`, 'error');
-      return;
+    if (clockInPending) return;
+    clockInPending = true;
+    try {
+      if (window.clockInSchedule) await window.clockInSchedule.refresh();
+      if (nameInput.value !== name) {
+        showStatus('inStatus', 'That name is no longer available for clock-in. Select a name again.', 'error');
+        return;
+      }
+      if (isNameCurrentlyClockedIn(name)) {
+        showStatus('inStatus', `${name} is already clocked in - clock out first.`, 'error');
+        return;
+      }
+      addRecord(name, 'In', '');
+      showStatus('inStatus', `Clocked in: ${name}`, 'success');
+      nameInput.value = '';
+      nameInput.focus();
+    } finally {
+      clockInPending = false;
     }
-    addRecord(name, 'In', '');
-    showStatus('inStatus', `Clocked in: ${name}`, 'success');
-    nameInput.value = '';
-    nameInput.focus();
   }
 
   function handleClockOut() {
@@ -1216,10 +1234,11 @@ function scheduleSharedDataSave() {
 
   function populateNameOptions(select) {
     const source = document.getElementById('inName');
-    const options = source
-      ? Array.from(source.options).map(option => ({ value: option.value, label: option.textContent }))
-      : ['', 'Dan', 'Brandi', 'Courtney', 'Janine', 'Jessica', 'JJ', 'Monique', 'Nikki', 'Skittles', 'Stephanie', 'Other']
-        .map(name => ({ value: name, label: name || 'Select a name' }));
+    const names = ['', 'Dan', 'Brandi', 'Courtney', 'Janine', 'Jessica', 'JJ', 'Monique', 'Nikki', 'Skittles', 'Stephanie', 'Other'];
+    if (source) Array.from(source.options).forEach(option => {
+      if (option.value && !names.some(name => name.toLowerCase() === option.value.toLowerCase())) names.push(option.value);
+    });
+    const options = names.map(name => ({ value: name, label: name || 'Select a name' }));
 
     select.innerHTML = '';
     options.forEach(({ value, label }) => {
@@ -2290,6 +2309,123 @@ function scheduleSharedDataSave() {
     showStatus('exportStatus', result.saved ? `Saved ${filename} to your chosen folder.` : `Downloaded ${filename}`, 'success');
   }
 
+  function getPreviousWeekShiftReport() {
+    const range = getPreviousBusinessWeekRange();
+    const shifts = buildDisplayRows(pruneOld(loadRecords()))
+      .filter(row => row.clockIn && row.clockOut && !row.autoTimeout && row.clockIn >= range.start && row.clockIn <= range.end)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.clockIn - b.clockIn);
+    const formatDateTime = timestamp => {
+      const date = new Date(timestamp);
+      return `${formatDateOnly(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    };
+    const startDate = formatDateOnly(new Date(range.start));
+    const endDate = formatDateOnly(new Date(range.end));
+    const reportRows = [];
+    for (let index = 0; index < shifts.length;) {
+      const employeeName = shifts[index].name;
+      let totalHours = 0;
+      while (index < shifts.length && shifts[index].name === employeeName) {
+        const row = shifts[index];
+        const hours = (row.clockOut - row.clockIn) / 3600000;
+        totalHours += hours;
+        reportRows.push({
+          name: row.name,
+          clockIn: formatDateTime(row.clockIn),
+          clockOut: formatDateTime(row.clockOut),
+          dailyHours: `${hours.toFixed(2)} h`,
+          isTotal: false
+        });
+        index++;
+      }
+      reportRows.push({
+        name: `${employeeName} Total Hours`,
+        clockIn: '',
+        clockOut: '',
+        dailyHours: `${totalHours.toFixed(2)} h`,
+        isTotal: true
+      });
+    }
+
+    return {
+      startDate,
+      endDate,
+      rows: reportRows
+    };
+  }
+
+  function printPreviousWeekHours() {
+    const report = getPreviousWeekShiftReport();
+    const title = document.getElementById('previousWeekPrintTitle');
+    const range = document.getElementById('previousWeekPrintRange');
+    const tbody = document.getElementById('previousWeekPrintRows');
+    if (!title || !range || !tbody) return;
+
+    title.textContent = 'Previous Business Week Hours';
+    range.textContent = `${report.startDate} - ${report.endDate}`;
+    tbody.innerHTML = '';
+    if (report.rows.length === 0) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 4;
+      cell.textContent = 'No completed shifts were recorded for this week.';
+      row.appendChild(cell);
+      tbody.appendChild(row);
+    } else {
+      report.rows.forEach(shift => {
+        const row = document.createElement('tr');
+        if (shift.isTotal) {
+          row.className = 'employee-hours-total';
+          const labelCell = document.createElement('td');
+          labelCell.colSpan = 3;
+          labelCell.textContent = shift.name;
+          row.appendChild(labelCell);
+          const totalCell = document.createElement('td');
+          totalCell.textContent = shift.dailyHours;
+          row.appendChild(totalCell);
+        } else {
+          [shift.name, shift.clockIn, shift.clockOut, shift.dailyHours].forEach(value => {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.appendChild(cell);
+          });
+        }
+        tbody.appendChild(row);
+      });
+    }
+
+    document.getElementById('previousWeekPrintPreview').style.display = 'flex';
+  }
+
+  function closePreviousWeekPrintPreview() {
+    document.getElementById('previousWeekPrintPreview').style.display = 'none';
+  }
+
+  function printPreviousWeekPreview() {
+    const resetPrintMode = () => document.body.classList.remove('printing-weekly-report');
+    document.body.classList.add('printing-weekly-report');
+    window.addEventListener('afterprint', resetPrintMode, { once: true });
+    window.print();
+  }
+
+  async function downloadPreviousWeekPdf() {
+    const report = getPreviousWeekShiftReport();
+    const headers = ['Employee Name', 'Clock In', 'Clock Out', 'Daily Hours'];
+    const rows = report.rows.length
+      ? report.rows.map(row => [row.name, row.clockIn, row.clockOut, row.dailyHours])
+      : [['No completed shifts were recorded for this week.', '', '', '']];
+    const filename = `Attendance_Previous_Week_${report.startDate}_to_${report.endDate}.pdf`;
+    const pdfBytes = buildPdfBytes(`Previous Business Week Hours: ${report.startDate} to ${report.endDate}`, headers, rows);
+    const result = await writeOutputFile(pdfBytes, filename, 'application/pdf');
+    showStatus('exportStatus', result.saved ? `Saved ${filename} to your chosen folder.` : `Downloaded ${filename}`, 'success');
+  }
+
+  addListenerIfPresent('previousWeekPrintPreview', 'click', event => {
+    if (event.target.id === 'previousWeekPrintPreview') closePreviousWeekPrintPreview();
+  });
+  addListenerIfPresent('previousWeekPrintPreview', 'keydown', event => {
+    if (event.key === 'Escape') closePreviousWeekPrintPreview();
+  });
+
   function todayKey(date) {
     return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
   }
@@ -2884,10 +3020,11 @@ if (document.body.classList.contains('housekeeping-lists-page')) {
 if (document.body.classList.contains('cash-inventory-page')) {
 (function () {
 const denominations=[["$100 bills",100],["$50 bills",50],["$20 bills",20],["$10 bills",10],["$5 bills",5],["$1 bills",1],["Quarters",.25],["Dimes",.10],["Nickels",.05]];
-const defaults=[0,0,4,0,16,33,16,20,20];
+const defaults=[0,0,0,0,0,0,0,0,0];
 const key='cashInventoryWebsiteV1';
 let state=load();
-function load(){try{let s=JSON.parse(localStorage.getItem(key));if(s){delete s.safeGeneral;s.log=(s.log||[]).filter(l=>!`${l.action||''} ${l.detail||''}`.toLowerCase().includes('general fund')).map(l=>({...l,action:String(l.action||'').replace(/safe \(paid-out fund\)/gi,'Safe'),detail:String(l.detail||'').replace(/safe \(paid-out fund\)/gi,'Safe')}));localStorage.setItem(key,JSON.stringify(s));return s}}catch(e){}return {drawer:{standard:defaults.slice(),actual:Array(9).fill('')},safe:{standard:defaults.slice(),actual:Array(9).fill('')},movements:[],log:[]}}
+function zeroStandardCounts(data){['drawer','safe'].forEach(which=>{if(data[which])data[which].standard=defaults.slice()});return data}
+function load(){try{let s=JSON.parse(localStorage.getItem(key));if(s){delete s.safeGeneral;s.drawer=s.drawer||{standard:defaults.slice(),actual:Array(9).fill('')};s.safe=s.safe||{standard:defaults.slice(),actual:Array(9).fill('')};zeroStandardCounts(s);s.log=(s.log||[]).filter(l=>!`${l.action||''} ${l.detail||''}`.toLowerCase().includes('general fund')).map(l=>({...l,action:String(l.action||'').replace(/safe \(paid-out fund\)/gi,'Safe'),detail:String(l.detail||'').replace(/safe \(paid-out fund\)/gi,'Safe')}));localStorage.setItem(key,JSON.stringify(s));return s}}catch(e){}return {drawer:{standard:defaults.slice(),actual:Array(9).fill('')},safe:{standard:defaults.slice(),actual:Array(9).fill('')},movements:[],log:[]}}
 function persist(){localStorage.setItem(key,JSON.stringify(state));render()}
 function money(n){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n)||0)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -2895,21 +3032,25 @@ function titleCase(value){return String(value).toLowerCase().replace(/\b[a-z]/g,
 function formatPageText(){let walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode(node){return node.parentElement?.closest('script,style')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});while(walker.nextNode())walker.currentNode.nodeValue=titleCase(walker.currentNode.nodeValue);document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>['placeholder','aria-label','title'].forEach(attr=>{if(el.hasAttribute(attr))el.setAttribute(attr,titleCase(el.getAttribute(attr)))}))}
 function sum(arr){return arr.reduce((a,v,i)=>a+(Number(v)||0)*denominations[i][1],0)}
 function log(action,detail){state.log.unshift({time:new Date().toISOString(),action,detail})}
-function makeRows(which){return denominations.map((d,i)=>`<tr><td>${d[0]}</td><td class="num">${money(d[1])}</td><td class="num"><input class="entry" aria-label="${which} ${d[0]} standard count" type="number" min="0" step="1" value="${esc(state[which].standard[i])}" onchange="editCount('${which}','standard',${i},this.value)"></td><td class="num money">${money((Number(state[which].standard[i])||0)*d[1])}</td><td class="num"><input class="entry" aria-label="${which} ${d[0]} actual count" type="number" min="0" step="1" placeholder="-" value="${esc(state[which].actual[i])}" onchange="editCount('${which}','actual',${i},this.value)"></td><td class="num money">${state[which].actual[i]===''?'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â':money((Number(state[which].actual[i])||0)*d[1])}</td></tr>`).join('')+`<tr class="otherrow"><td>Other denominations</td><td colspan="5"><input class="fieldInput" class="other-denominations-input" placeholder="Optional notes (such as $2 coins, rolled coins)" value="${esc(state[which].other||'')}" onchange="editOther('${which}',this.value)"></td></tr>`}
-function editCount(which,type,i,val){state[which][type][i]=val===''?'':Math.max(0,Number(val)||0);log('Count edited',`${which==='drawer'?'Cash drawer':'Safe'} Ãƒâ€šÃ‚Â· ${type==='standard'?'standard':'actual'} count Ãƒâ€šÃ‚Â· ${denominations[i][0]} = ${val===''?'blank':val}`);persist()}
+function makeRows(which){return denominations.map((d,i)=>`<tr><td>${d[0]}</td><td class="num">${money(d[1])}</td><td class="num">${esc(state[which].standard[i])}</td><td class="num money">${money((Number(state[which].standard[i])||0)*d[1])}</td><td class="num"><input class="entry" aria-label="${which} ${d[0]} actual count" type="number" min="0" step="1" placeholder="-" value="${esc(state[which].actual[i])}" onchange="editCount('${which}','actual',${i},this.value)"></td><td class="num money">${state[which].actual[i]===''?'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â':money((Number(state[which].actual[i])||0)*d[1])}</td></tr>`).join('')+`<tr class="otherrow"><td>Other denominations</td><td colspan="5"><input class="fieldInput" class="other-denominations-input" placeholder="Optional notes (such as $2 coins, rolled coins)" value="${esc(state[which].other||'')}" onchange="editOther('${which}',this.value)"></td></tr>`}
+function editCount(which,type,i,val){if(type==='standard')return;state[which].actual[i]=val===''?'':Math.max(0,Number(val)||0);log('Count edited',`${which==='drawer'?'Cash drawer':'Safe'} Ãƒâ€šÃ‚Â· actual count Ãƒâ€šÃ‚Â· ${denominations[i][0]} = ${val===''?'blank':val}`);persist()}
 function editOther(which,val){state[which].other=val;log('Notes edited',`${which==='drawer'?'Cash drawer':'Safe'} Ãƒâ€šÃ‚Â· other denominations notes updated`);persist()}
-function saveCounts(which){log('Inventory saved',`${which==='drawer'?'Cash drawer':'Safe'} saved. Actual total: ${money(sum(state[which].actual))}. Standard total: ${money(sum(state[which].standard))}.`);localStorage.setItem(key,JSON.stringify(state));render();alert(titleCase('Counts saved and change logged.'))}
-function resetActual(which){if(!confirm(titleCase('Clear all actual counts for '+(which==='drawer'?'the cash drawer':'the safe')+'?')))return;state[which].actual=Array(9).fill('');log('Actual counts cleared',which==='drawer'?'Cash drawer actual counts cleared':'Safe actual counts cleared');persist()}
-function render(){['drawer','safe'].forEach(w=>{document.getElementById(w+'Rows').innerHTML=makeRows(w);document.getElementById(w+'Standard').textContent=money(sum(state[w].standard));document.getElementById(w+'Actual').textContent=money(sum(state[w].actual))});document.getElementById('drawerStat').textContent=money(sum(state.drawer.actual));document.getElementById('safeStat').textContent=money(sum(state.safe.actual));document.getElementById('logStat').textContent=state.log.length;
+function addInventoryCountMovement(which){const now=new Date();const counts=state[which].actual.map(value=>Number(value)||0);state.movements.unshift({date:now.toISOString().slice(0,10),reason:`${which==='drawer'?'Cash drawer':'Safe'} inventory count`,by:'',type:'Inventory Count',counts,total:sum(counts),time:now.toISOString()})}
+function saveCounts(which){addInventoryCountMovement(which);log('Inventory saved',`${which==='drawer'?'Cash drawer':'Safe'} saved. Actual total: ${money(sum(state[which].actual))}. Standard total: ${money(sum(state[which].standard))}.`);localStorage.setItem(key,JSON.stringify(state));render();alert(titleCase('Counts saved and added to the movement register.'))}
+function resetActual(which){if(!confirm(titleCase('Clear all actual counts for '+(which==='drawer'?'the cash drawer':'the safe')+'?')))return;state[which].actual=Array(9).fill('');addInventoryCountMovement(which);log('Actual counts cleared',which==='drawer'?'Cash drawer actual counts cleared':'Safe actual counts cleared');persist()}
+function render(){['safe'].forEach(w=>{document.getElementById(w+'Rows').innerHTML=makeRows(w);document.getElementById(w+'Standard').textContent=money(sum(state[w].standard));document.getElementById(w+'Actual').textContent=money(sum(state[w].actual))});document.getElementById('drawerStat').textContent=money(sum(state.drawer.actual));document.getElementById('safeStat').textContent=money(sum(state.safe.actual));
 document.getElementById('movementRows').innerHTML=state.movements.length?state.movements.map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.reason)}</td><td>${esc(m.by||'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â')}</td><td><span class="tag">${esc(m.type)}</span></td>${denominations.map((d,i)=>`<td class="num">${Number(m.counts?.[i])||0}</td>`).join('')}<td class="num money">${money(m.total)}</td></tr>`).join(''):'<tr><td colspan="14" class="empty">No cash movements recorded yet.</td></tr>';
-document.getElementById('logEntries').innerHTML=state.log.length?state.log.map(l=>`<div class="log-item"><div class="log-top"><strong>${esc(l.action)}</strong><span class="log-time">${new Date(l.time).toLocaleString()}</span></div><div>${esc(l.detail)}</div></div>`).join(''):'<div class="empty">No changes logged yet. Saved edits will appear here.</div>';formatPageText()}
+formatPageText()}
+const cashSafeWidthsKey='cash_inventory_safe_column_widths_v1';
+function applySafeColumnWidths(widths){const table=document.querySelector('.cash-resizable-table');if(!table)return;const cols=table.querySelectorAll('colgroup col');if(!widths){cols.forEach(col=>col.style.width='');table.style.width='';table.style.tableLayout='';table.classList.remove('fixed-cols');return}cols.forEach((col,index)=>col.style.width=widths[index]+'px');table.style.tableLayout='fixed';table.style.width=widths.reduce((sum,width)=>sum+width,0)+'px';table.classList.add('fixed-cols')}
+function initSafeColumnResizers(){const table=document.querySelector('.cash-resizable-table');if(!table)return;const minWidth=60;const cols=Array.from(table.querySelectorAll('colgroup col'));try{const saved=JSON.parse(localStorage.getItem(cashSafeWidthsKey)||'null');if(Array.isArray(saved)&&saved.length===cols.length&&saved.every(width=>Number.isFinite(width)&&width>=minWidth))applySafeColumnWidths(saved)}catch(e){}table.querySelectorAll('.col-resizer').forEach((handle,index)=>{handle.addEventListener('click',event=>event.stopPropagation());handle.addEventListener('pointerdown',event=>{event.preventDefault();event.stopPropagation();const widths=cols.map((col,colIndex)=>parseFloat(col.style.width)||Math.max(minWidth,Math.round(table.querySelectorAll('thead th')[colIndex].getBoundingClientRect().width)));const startX=event.clientX;const startWidth=widths[index];try{handle.setPointerCapture(event.pointerId)}catch(e){}handle.classList.add('active');const onMove=moveEvent=>{widths[index]=Math.max(minWidth,Math.round(startWidth+moveEvent.clientX-startX));applySafeColumnWidths(widths)};const onUp=()=>{handle.removeEventListener('pointermove',onMove);handle.removeEventListener('pointerup',onUp);handle.removeEventListener('pointercancel',onUp);handle.classList.remove('active');localStorage.setItem(cashSafeWidthsKey,JSON.stringify(widths))};handle.addEventListener('pointermove',onMove);handle.addEventListener('pointerup',onUp);handle.addEventListener('pointercancel',onUp)})})}
 function initMoveInputs(){document.getElementById('moveInputs').innerHTML=denominations.map((d,i)=>`<div class="field"><label for="mv${i}">${d[0]} (${money(d[1])})</label><input id="mv${i}" type="number" min="0" step="1" value="0"></div>`).join('');document.getElementById('moveDate').value=new Date().toISOString().slice(0,10)}
 function saveMovement(){let reason=document.getElementById('moveReason').value.trim();if(!reason){alert(titleCase('Please enter a reason for this movement.'));return}let counts=denominations.map((d,i)=>Number(document.getElementById('mv'+i).value)||0);let total=sum(counts);if(!counts.some(n=>n>0)){alert(titleCase('Enter at least one denomination count.'));return}let m={date:document.getElementById('moveDate').value||new Date().toISOString().slice(0,10),reason,by:document.getElementById('moveBy').value.trim(),type:document.getElementById('moveType').value,counts,total:(document.getElementById('moveType').value==='Withdrawal'?-1:1)*total};state.movements.unshift(m);log('Cash movement recorded',`${m.type}: ${money(Math.abs(m.total))} Ãƒâ€šÃ‚Â· ${m.reason} Ãƒâ€šÃ‚Â· ${m.date} Ãƒâ€šÃ‚Â· handled by ${m.by||'not specified'}`);persist();clearMovement();alert(titleCase('Movement saved and change logged.'))}
 function clearMovement(){document.getElementById('moveReason').value='';document.getElementById('moveBy').value='';document.querySelectorAll('#moveInputs input').forEach(x=>x.value=0)}
 async function exportLog(){if(!state.log.length){alert(titleCase('There are no changes to export yet.'));return}try{if(!window.XLSX){await new Promise((resolve,reject)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=resolve;s.onerror=reject;document.head.appendChild(s)})}let rows=[['Timestamp','Action','Details'],...state.log.map(l=>[new Date(l.time),l.action,l.detail])];let ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:25},{wch:28},{wch:90}];let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Change Log');XLSX.writeFile(wb,'cash-inventory-change-log.xlsx')}catch(e){alert(titleCase('Could not load the XLSX export library. Please check your internet connection and try again.'))}}
 function download(content,name,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
-document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));['inventory','movement','history'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==b.dataset.tab))}));
-initMoveInputs();render();
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));['inventory','movement'].forEach(id=>document.getElementById(id).classList.toggle('hidden',id!==b.dataset.tab))}));
+initMoveInputs();render();initSafeColumnResizers();
 function cashHasLocalData(value){
 	return (value.log||[]).length>0||(value.movements||[]).length>0||['drawer','safe'].some(which=>{
 		let counts=value[which];
@@ -2940,7 +3081,7 @@ window.cashInventorySharedSync=createSharedJsonSync({
 		movements:mergeCashEntries(remote.movements,local.movements),
 		log:mergeCashEntries(remote.log,local.log)
 	}),
-	setData:value=>{state=value;localStorage.setItem(key,JSON.stringify(state));render()}
+  setData:value=>{state=zeroStandardCounts(value);localStorage.setItem(key,JSON.stringify(state));render()}
 });
 window.cashInventorySharedSync.start();
 Object.assign(window,{editCount,editOther,saveCounts,resetActual,saveMovement,clearMovement,exportLog});

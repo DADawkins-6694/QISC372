@@ -30,17 +30,7 @@
     <div class="field">
       <label for="inName">Your Name</label>
       <select id="inName">
-        <option value="">Select your name</option>
-        <option value="Dan">Dan</option>
-        <option value="Brandi">Brandi</option>
-        <option value="Courtney">Courtney</option>
-        <option value="Janine">Janine</option>
-        <option value="Jessica">Jessica</option>
-        <option value="JJ">JJ</option>
-        <option value="Monique">Monique</option>
-        <option value="Nikki">Nikki</option>
-        <option value="Skittles">Skittles</option>
-        <option value="Stephanie">Stephanie</option>
+        <option value="" selected disabled>Select your name</option>
         <option value="Other">Other</option>
       </select>
     </div>
@@ -73,6 +63,14 @@
     <div class="ot-week-summary" id="currentlyInCount"></div>
   </div>
 
+  <div class="field">
+    <label for="scheduleFile">Schedule file (.xlsx)</label>
+    <input type="file" id="scheduleFile" accept=".xlsx">
+    <div id="scheduleStatus" class="status-msg error" role="status"></div>
+  </div>
+
+<script src="xlsx.full.min.js"></script>
+<script src="clock-in-schedule.js"></script>
 <script src="script.js"></script>
 
 </body>

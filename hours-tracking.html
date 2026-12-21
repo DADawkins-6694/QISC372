@@ -19,7 +19,10 @@
   </div>
 </nav>
 <h1>Hours Tracking</h1>
-<p><a href="index.html">Back to Clock In / Out</a></p>
+<div class="hours-page-actions">
+  <a class="btn-link" href="index.html">Back to Clock In / Out</a>
+  <button type="button" class="btn-link" data-action-click="printPreviousWeekHours">Print Last Week's Hours</button>
+</div>
 
 <div class="ot-box" id="currentWeekHoursBox">
   <h3>Current Business Week Hours</h3>
@@ -31,6 +34,24 @@
   <h3>Previous Business Week Hours</h3>
   <p id="previousWeekRange"></p>
   <div class="ot-week-summary" id="previousWeekHours"></div>
+</div>
+
+<div class="modal-overlay" id="previousWeekPrintPreview" role="dialog" aria-modal="true" aria-labelledby="previousWeekPrintTitle">
+  <div class="modal-box week-print-preview-box">
+    <h2 id="previousWeekPrintTitle">Previous Business Week Hours</h2>
+    <p id="previousWeekPrintRange"></p>
+    <div class="week-report-table-wrap">
+      <table class="week-report-table">
+        <thead><tr><th>Employee Name</th><th>Clock In</th><th>Clock Out</th><th>Daily Hours</th></tr></thead>
+        <tbody id="previousWeekPrintRows"></tbody>
+      </table>
+    </div>
+    <div class="modal-actions week-report-actions">
+      <button type="button" class="btn-in" data-action-click="printPreviousWeekPreview">Print / Save as PDF</button>
+      <button type="button" class="btn-link" data-action-click="downloadPreviousWeekPdf">Download PDF</button>
+      <button type="button" class="btn-cancel" data-action-click="closePreviousWeekPrintPreview">Close</button>
+    </div>
+  </div>
 </div>
 
 <div class="modal-overlay" id="approvalModalOverlay">
